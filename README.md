@@ -1,4 +1,4 @@
-# TypeWriter (Quill) firmware
+# Quill firmware
 
 ESP-IDF 6.1 firmware built with PlatformIO (`espressif32 @ 8.0.0`). Today it
 has the Home screen, Notes with folders, Tasks, Calendar, Mail, Music, Weather,
@@ -21,7 +21,7 @@ PlatformIO ignores that folder.
 
 ```text
 firmware/
-  platformio.ini      build settings (one env: typewriter)
+  platformio.ini      build settings (one env: quill)
   sdkconfig.defaults  ESP-IDF options: octal PSRAM, sleep, ULP
   partitions.csv      16 MB flash: two app slots (for updates) plus data
   CMakeLists.txt      ESP-IDF project file that PlatformIO needs
@@ -59,3 +59,33 @@ pio run                  build
 pio run -t upload        flash over the USB-C port
 pio device monitor       serial console on the USB-C port
 ```
+
+## License
+
+Quill uses a different license for each kind of work:
+
+| What | License | Full text |
+| --- | --- | --- |
+| Firmware and build scripts | MIT | `LICENSE` |
+| Hardware and CAD files | CERN-OHL-P-2.0 | `LICENSES/CERN-OHL-P-2.0.txt` |
+| Documents, icons and artwork | CC BY 4.0 | `LICENSES/CC-BY-4.0.txt` |
+
+The hardware files are the KiCad project, the Gerbers, and the enclosure and
+keycap models.
+
+The name "Quill" and the quill logo are not covered by these licenses. Use a
+different name and logo for your own version.
+
+### Third-party parts
+
+These keep their own licenses, including any converted copies, such as the
+bitmap fonts in `lib/toolbox/gen/`:
+
+| Part | License |
+| --- | --- |
+| cJSON 1.7.19 | MIT |
+| microMP3 0.6.2 | Apache 2.0 |
+| Courier Prime font | SIL Open Font License |
+| ChicagoFLF font | Public domain |
+
+ESP-IDF, which the firmware is built on, has its own licenses.
