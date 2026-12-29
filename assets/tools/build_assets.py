@@ -1,0 +1,293 @@
+"""Turn the fonts and artwork into C files for the firmware.
+
+Usage (from the firmware folder):
+    python assets/tools/build_assets.py [folder/with/splash]
+
+Writes chicago12.c, chicago9.c, chicago36.c, courier.c, icons.c and splash.c
+in lib/toolbox/gen/.
+Run it again only after changing a font or the artwork. Requires Pillow.
+"""
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+ASSETS = Path(__file__).resolve().parent.parent
+OUT = ASSETS.parent / "lib" / "toolbox" / "gen"
+FONTS = ASSETS / "fonts"
+ICONS = ASSETS / "icons"
+FIRST, LAST = 32, 126
+
+HOME = ["notes", "tasks", "calendar", "mail", "music", "weather", "files",
+        "settings"]
+
+# Small symbols drawn by hand. '#' is black, '.' is clear.
+MENU_QUILL = [
+    "..........##",
+    "........####",
+    ".......#####",
+    "......#####.",
+    ".....##.##..",
+    "....##.##...",
+    "....#.###...",
+    "...#####....",
+    "...###......",
+    "..#.........",
+    ".#..........",
+    "#...........",
+]
+CMD_KEY = [
+    ".#.....#.",
+    "#.#...#.#",
+    ".#######.",
+    "..#...#..",
+    "..#...#..",
+    "..#...#..",
+    ".#######.",
+    "#.#...#.#",
+    ".#.....#.",
+]
+BKSP_KEY = [
+    "...########",
+    "..#.......#",
+    ".#..#...#.#",
+    "#....#.#..#",
+    "#.....#...#",
+    "#....#.#..#",
+    ".#..#...#.#",
+    "..#.......#",
+    "...########",
+]
+
+BOLT = [
+    "....##.",
+    "...##..",
+    "..##...",
+    ".##....",
+    "######.",
+    ".######",
+    "...##..",
+    "..##...",
+    ".##....",
+    "##.....",
+]
+PLUG = [
+    "..#...#..",
+    "..#...#..",
+    "..#...#..",
+    "#########",
+    "#########",
+    ".#######.",
+    "..#####..",
+    "....#....",
+    "....#....",
+    "....#....",
+]
+LOCK = [
+    "..####..",
+    ".#....#.",
+    ".#....#.",
+    ".#....#.",
+    "########",
+    "########",
+    "###..###",
+    "###..###",
+    "########",
+    "########",
+]
+# In the order of wx_kind (weather.h), then a clear night.
+WEATHER = ["clear", "partly", "cloudy", "fog", "rain", "snow", "storm",
+           "night"]
+DEGREE = 127    # shown as the degree sign in fonts that include it
+
+# Courier Prime letters whose stems come out two pixels wide at 14 px,
+# redrawn by hand: the first pixel row, then the rows. 8 columns each.
+COURIER_FIXES = {
+    "H": (2, """
+.###.### ..#...#. ..#...#. ..#...#. ..#####. ..#...#. ..#...#. ..#...#.
+.###.###"""),
+    "D": (2, """
+.#####.. ..#...#. ..#....# ..#....# ..#....# ..#....# ..#....# ..#...#.
+.#####.."""),
+    "E": (2, """
+.######. ..#...#. ..#...#. ..#.#... ..###... ..#.#... ..#....# ..#....#
+.#######"""),
+    "L": (2, """
+.####... ..#..... ..#..... ..#..... ..#..... ..#..... ..#....# ..#....#
+.#######"""),
+    "P": (2, """
+.#####.. ..#...#. ..#....# ..#....# ..#...#. ..####.. ..#..... ..#.....
+.####..."""),
+    "b": (1, """
+##...... .#...... .#...... .#.###.. .##...#. .#....#. .#....#. .#....#.
+.##...#. ##.###.."""),
+    "p": (4, """
+##.###.. .##...#. .#....#. .#....#. .#....#. .##...#. .#.###.. .#......
+.#...... ####...."""),
+    "u": (4, """
+##...##. .#....#. .#....#. .#....#. .#....#. .#...##. ..###.##"""),
+}
+
+
+def c_array(values, fmt):
+    lines = []
+    for i in range(0, len(values), 12):
+        row = ", ".join(fmt % v for v in values[i:i + 12])
+        lines.append("    " + row + ",")
+    return "\n".join(lines)
+
+
+def build_font(ttf, size, name, credit, advance=None, fixes=None,
+               last=LAST):
+    """advance forces one pen step for every character (monospaced).
+    fixes maps characters to hand-drawn replacements."""
+    font = ImageFont.truetype(str(FONTS / ttf), size)
+    ascent, descent = font.getmetrics()
+    height = ascent + descent
+    pad = 4
+    offsets, widths, advances, lefts, bits = [], [], [], [], []
+    for code in range(FIRST, last + 1):
+        ch = "\u00b0" if code == DEGREE else chr(code)
+        adv = advance or round(font.getlength(ch))
+        img = Image.new("1", (size * 2 + 2 * pad, height), 0)
+        d = ImageDraw.Draw(img)
+        d.fontmode = "1"
+        if fixes and ch in fixes:
+            top, rows = fixes[ch]
+            for y, row in enumerate(rows.split()):
+                for x, c in enumerate(row):
+                    if c == "#":
+                        img.putpixel((pad + x, top + y), 1)
+        else:
+            d.text((pad, ascent), ch, font=font, fill=1, anchor="ls")
+        box = img.getbbox()
+        x0, x1 = (box[0], box[2]) if box else (pad, pad)
+        w = x1 - x0
+        offsets.append(len(bits))
+        widths.append(w)
+        advances.append(adv)
+        lefts.append(x0 - pad)
+        px = img.load()
+        for y in range(height):
+            for bx in range(0, w, 8):
+                b = 0
+                for i in range(min(8, w - bx)):
+                    if px[x0 + bx + i, y]:
+                        b |= 1 << i
+                bits.append(b)
+    text = f"""// Generated by assets/tools/build_assets.py from {ttf}
+// ({credit}) at {size} px. Do not edit by hand.
+#include "../tb_font.h"
+
+static const uint16_t offsets[] = {{
+{c_array(offsets, "%d")}
+}};
+static const uint8_t widths[] = {{
+{c_array(widths, "%d")}
+}};
+static const uint8_t advances[] = {{
+{c_array(advances, "%d")}
+}};
+static const int8_t lefts[] = {{
+{c_array(lefts, "%d")}
+}};
+static const uint8_t bits[] = {{
+{c_array(bits, "0x%02x")}
+}};
+
+const tb_font {name} = {{
+    .first = {FIRST}, .last = {last}, .height = {height}, .ascent = {ascent},
+    .offsets = offsets, .widths = widths, .advances = advances,
+    .lefts = lefts, .bits = bits,
+}};
+"""
+    return text
+
+
+def icon_rows(name, rows):
+    w, h = len(rows[0]), len(rows)
+    data = [sum(1 << i for i, c in enumerate(row[x:x + 8]) if c == "#")
+            for row in rows for x in range(0, w, 8)]
+    return f"""
+// {w} x {h}
+const uint8_t {name}[] = {{
+{c_array(data, "0x%02x")}
+}};
+"""
+
+
+def icon_png(name, png):
+    img = Image.open(ICONS / png).convert("1")
+    px = img.load()
+    return icon_rows(name, ["".join(
+        "." if px[x, y] else "#" for x in range(img.width))
+        for y in range(img.height)])
+
+
+def build_icons():
+    return """// Generated by assets/tools/build_assets.py. Do not edit by hand.
+// 1 = black, 0 = clear, bit 0 is the left pixel.
+#include "../tb_font.h"
+""" + (icon_rows("tb_icon_menu", MENU_QUILL) +
+       icon_rows("tb_icon_cmd", CMD_KEY) +
+       icon_rows("tb_icon_bksp", BKSP_KEY) +
+       icon_rows("tb_icon_bolt", BOLT) +
+       icon_rows("tb_icon_plug", PLUG) +
+       icon_rows("tb_icon_lock", LOCK) +
+       icon_png("tb_icon_quill56", "quill_56.png") +
+       icon_png("tb_icon_watermark", "quill_watermark.png") +
+       "".join(icon_png(f"tb_icon_{n}", f"home_{n}.png") for n in HOME) +
+       "".join(weather_table(size) for size in (64, 32)))
+
+
+def weather_table(size):
+    icons = "".join(icon_png(f"wx{size}_{n}", f"wx{size}_{n}.png")
+                    for n in WEATHER).replace("const uint8_t",
+                                              "static const uint8_t")
+    names = "".join(f"    wx{size}_{n},\n" for n in WEATHER)
+    return (icons + f"\nconst uint8_t *const tb_wx{size}[TB_WX_COUNT] = {{\n"
+            + names + "};\n")
+
+
+def build_splash(png):
+    img = Image.open(png).convert("1")
+    if img.size != (400, 240):
+        raise SystemExit("The splash must be 400 x 240")
+    px = img.load()
+    data = []
+    for y in range(240):
+        for x in range(0, 400, 8):
+            data.append(sum(1 << i for i in range(8) if px[x + i, y]))
+    return f"""// Generated by assets/tools/build_assets.py from {png.name}.
+// 400 x 240, 1 bit per pixel, 1 = white, bit 0 is the left pixel.
+#include "../tb_font.h"
+
+const uint8_t tb_splash[12000] = {{
+{c_array(data, "0x%02x")}
+}};
+"""
+
+
+def main():
+    ui = Path(sys.argv[1]) if len(sys.argv) > 1 else ASSETS / "splash"
+    OUT.mkdir(parents=True, exist_ok=True)
+    files = {
+        "chicago12.c": build_font("ChicagoFLF.ttf", 12, "tb_chicago12",
+                                  "public domain", last=DEGREE),
+        "chicago9.c": build_font("ChicagoFLF.ttf", 9, "tb_chicago9",
+                                 "public domain"),
+        "chicago36.c": build_font("ChicagoFLF.ttf", 36, "tb_chicago36",
+                                  "public domain", last=ord("9")),
+        "courier.c": build_font("CourierPrime-Regular.ttf", 14, "tb_courier",
+                                "SIL Open Font License 1.1", advance=8,
+                                fixes=COURIER_FIXES),
+        "icons.c": build_icons(),
+        "splash.c": build_splash(ui / "quill_ui_1_splash.png"),
+    }
+    for name, text in files.items():
+        (OUT / name).write_text(text, encoding="utf-8", newline="\n")
+    print("Wrote", ", ".join(files))
+
+
+if __name__ == "__main__":
+    main()

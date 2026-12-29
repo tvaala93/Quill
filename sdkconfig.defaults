@@ -1,0 +1,48 @@
+# After changing this file, delete sdkconfig.typewriter and rebuild.
+# ESP-IDF only reads these defaults when it creates that file.
+
+# Module: ESP32-S3-WROOM-1 N16R8
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+
+# Keep booting if PSRAM fails, so the self-test can report it.
+CONFIG_SPIRAM_IGNORE_NOTFOUND=y
+
+# Console on the built-in USB (USB-C port). J4 is not used.
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+
+# Power. Stay out of light sleep while a computer is on the USB port,
+# or the console would drop.
+CONFIG_PM_ENABLE=y
+CONFIG_FREERTOS_USE_TICKLESS_IDLE=y
+CONFIG_USJ_NO_AUTO_LS_ON_CONNECTION=y
+CONFIG_FREERTOS_HZ=1000
+
+# ULP RISC-V: display VCOM
+CONFIG_ULP_COPROC_ENABLED=y
+CONFIG_ULP_COPROC_TYPE_RISCV=y
+CONFIG_ULP_COPROC_RESERVE_MEM=4096
+
+# Partitions and microSD updates with rollback
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# microSD: long file names in UTF-8
+CONFIG_FATFS_LFN_HEAP=y
+CONFIG_FATFS_API_ENCODING_UTF_8=y
+
+# PlatformIO builds the ULP without picolibc specs, so use newlib everywhere
+# (ESP-IDF 6 defaults to picolibc). Remove once PlatformIO passes
+# ADD_PICOLIBC_SPECS to the ULP build.
+CONFIG_LIBC_NEWLIB=y
+
+# Wi-Fi and HTTPS (Settings and Weather). Large buffers go to PSRAM, so that
+# internal memory stays free for the display and the card.
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+
+# Gmail: accept Google's root in the middle of the chain its servers send.
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_CROSS_SIGNED_VERIFY=y
